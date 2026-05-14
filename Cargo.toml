@@ -1,0 +1,17 @@
+[package]
+name = "snifferust"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+gpui = { git = "https://github.com/zed-industries/zed", features = ["wayland", "x11"] }
+gpui_platform = { git = "https://github.com/zed-industries/zed", features = ["font-kit", "wayland", "x11"] }
+gpui-component = { git = "https://github.com/longbridge/gpui-component" }
+gpui-component-assets = { git = "https://github.com/longbridge/gpui-component" }
+if-addrs = "0.15.0"
+socket2 = { version = "0.6.3", features = ["all"] }
+
+[profile.release]
+debug = "limited"
+lto = "thin"
+codegen-units = 1
