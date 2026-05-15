@@ -146,12 +146,12 @@ pub fn capture_packet(
                     continue;
                 }
 
-                let mut proto_name = format!("ip({})", protocol);
+                let mut proto_name = format!("IP({})", protocol);
                 let mut src_port = "".to_string();
                 let mut dst_port = "".to_string();
 
                 if protocol == 6 {
-                    proto_name = "tcp".to_string();
+                    proto_name = "TCP".to_string();
                     if bytes.len() >= transport_offset + 4 {
                         src_port = u16::from_be_bytes([
                             bytes[transport_offset],
@@ -165,7 +165,7 @@ pub fn capture_packet(
                         .to_string();
                     }
                 } else if protocol == 17 {
-                    proto_name = "udp".to_string();
+                    proto_name = "UDP".to_string();
                     if bytes.len() >= transport_offset + 4 {
                         src_port = u16::from_be_bytes([
                             bytes[transport_offset],
@@ -179,7 +179,7 @@ pub fn capture_packet(
                         .to_string();
                     }
                 } else if protocol == 1 {
-                    proto_name = "icmp".to_string();
+                    proto_name = "ICMP".to_string();
                 } else if protocol == 58 {
                     proto_name = "icmpv6".to_string();
                 }

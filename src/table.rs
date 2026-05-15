@@ -44,30 +44,30 @@ impl Table {
                 Column::new("time", "Time")
                     .fixed_left()
                     .text_center()
-                    .width(200.)
+                    .width(150.)
                     .sortable(),
                 Column::new("source_ip", "Source IP")
                     .fixed_left()
                     .text_right()
-                    .width(300.),
+                    .width(250.),
                 Column::new("destination_ip", "Destination IP")
                     .fixed_left()
                     .text_right()
-                    .width(300.),
+                    .width(250.),
                 Column::new("protocol", "Protocol")
                     .p_0()
                     .fixed_left()
                     .text_center()
-                    .width(300.)
+                    .width(150.)
                     .sortable(),
                 Column::new("source_port", "Source Port")
                     .fixed_left()
-                    .text_right()
-                    .width(200.),
+                    .text_center()
+                    .width(180.),
                 Column::new("destination_port", "Destination Port")
                     .fixed_left()
-                    .text_right()
-                    .width(200.),
+                    .text_center()
+                    .width(180.),
                 Column::new("length", "Length")
                     .fixed_left()
                     .text_right()
@@ -83,12 +83,18 @@ impl Table {
             .child(protocol.to_string());
 
         let this = match protocol {
-            "tcp" => this
-                .text_color(cx.theme().red)
-                .bg(cx.theme().red_light.alpha(0.05)),
-            _ => this
+            "TCP" => this
                 .text_color(cx.theme().green)
                 .bg(cx.theme().green_light.alpha(0.05)),
+            "UDP" => this
+                .text_color(cx.theme().blue)
+                .bg(cx.theme().blue_light.alpha(0.05)),
+            "ICMP" => this
+                .text_color(cx.theme().yellow)
+                .bg(cx.theme().yellow_light.alpha(0.05)),
+            _ => this
+                .text_color(cx.theme().magenta)
+                .bg(cx.theme().magenta_light.alpha(0.05)),
         };
 
         this.when(col.align == TextAlign::Right, |this| {
@@ -285,6 +291,9 @@ impl TableView {
     }
 
     fn clear(&mut self, cx: &mut Context<Self>) {
+        self.table.update(cx, |this, _cx| {
+            this.delegate_mut().data.clear();
+        });
         cx.notify();
     }
 }
