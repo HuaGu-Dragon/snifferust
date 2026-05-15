@@ -114,7 +114,7 @@ impl Render for HexViewer {
                                     .child(if data.len() <= row * columns_count {
                                         SharedString::new_static("")
                                     } else {
-                                        SharedString::new(format!("{:04x}  ", row))
+                                        SharedString::new(format!("{:04x}  ", row * columns_count))
                                     })
                                     .child(
                                         h_flex()
