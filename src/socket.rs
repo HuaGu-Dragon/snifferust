@@ -222,7 +222,7 @@ pub fn capture_packet(
                 }
                 id += 1;
             }
-            Err(e) => continue,
+            Err(_) => continue,
         }
     }
 }

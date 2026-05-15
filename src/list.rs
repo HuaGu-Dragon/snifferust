@@ -53,13 +53,13 @@ impl Render for HexViewer {
         let columns_count = self.columns_count;
         let parent = self.parent.read(cx);
         let table = parent.table.read(cx).delegate();
-        let data = if let Some(idx) = parent.selected_row {
-            table.data[idx].raw.clone()
+        let (data, pkg_size) = if let Some(idx) = parent.selected_row {
+            (table.data[idx].raw.clone(), table.data[idx].length)
         } else {
-            vec![]
+            (vec![], 0)
         };
 
-        fn render_item(data: u8) -> Div {
+        fn render_item(id: usize, pkg_size: usize, data: u8, cx: &mut Context<HexViewer>) -> Div {
             div()
                 .flex()
                 .h_full()
@@ -69,6 +69,11 @@ impl Render for HexViewer {
                 .child(format!("{:02x}", data))
                 .w(ITEM_SIZE.width)
                 .h(ITEM_SIZE.height)
+                .text_color(if id < pkg_size {
+                    cx.theme().accent_foreground
+                } else {
+                    cx.theme().muted_foreground
+                })
             // .bg(cx.theme().secondary)
         }
 
@@ -120,7 +125,15 @@ impl Render for HexViewer {
                                                 )
                                                 .unwrap_or_default()
                                                 .iter()
-                                                .map(|d| render_item(*d)),
+                                                .enumerate()
+                                                .map(|(idx, d)| {
+                                                    render_item(
+                                                        row * columns_count + idx,
+                                                        pkg_size,
+                                                        *d,
+                                                        cx,
+                                                    )
+                                                }),
                                             )
                                             .w(ITEM_SIZE.width * 16),
                                     )

@@ -107,6 +107,12 @@ impl Table {
     }
 }
 
+impl Default for Table {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl TableDelegate for Table {
     fn columns_count(&self, _cx: &gpui::App) -> usize {
         self.columns.len()
