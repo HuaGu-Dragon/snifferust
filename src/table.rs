@@ -16,6 +16,7 @@ use gpui_component::{
 
 use crate::{
     iface::{Interface, get_ifaces},
+    list::HexViewer,
     socket::capture,
 };
 
@@ -32,8 +33,8 @@ pub struct Data {
     pub raw: Vec<u8>,
 }
 
-struct Table {
-    data: Vec<Data>,
+pub struct Table {
+    pub data: Vec<Data>,
     columns: Vec<Column>,
 }
 
@@ -199,13 +200,14 @@ impl TableDelegate for Table {
 }
 
 pub struct TableView {
-    table: Entity<TableState<Table>>,
+    pub table: Entity<TableState<Table>>,
     select: Entity<SelectState<SearchableVec<Interface>>>,
+    hex_viewer: Entity<HexViewer>,
     pub form_popover_open: bool,
     pub is_running: bool,
     listenning: Option<Interface>,
     cancel: Option<oneshot::Sender<()>>,
-    selected_row: Option<usize>,
+    pub selected_row: Option<usize>,
 }
 
 impl TableView {
@@ -244,8 +246,11 @@ impl TableView {
             )
             .detach();
 
+            let hex_viewer = HexViewer::view(cx.entity(), cx);
+
             Self {
                 table,
+                hex_viewer,
                 select: iface_select,
                 form_popover_open: false,
                 is_running: false,
@@ -312,7 +317,8 @@ impl TableView {
     }
 
     fn clear(&mut self, cx: &mut Context<Self>) {
-        self.table.update(cx, |this, _cx| {
+        self.table.update(cx, |this, cx| {
+            this.clear_selection(cx);
             this.delegate_mut().data.clear();
         });
         cx.notify();
@@ -390,7 +396,7 @@ impl Render for TableView {
                     resizable_panel().size_range(px(100.)..px(400.)).child(
                         h_resizable("h_resizable")
                             .child(div().child("Information:").into_any_element())
-                            .child(div().into_any_element()),
+                            .child(self.hex_viewer.clone().into_any_element()),
                     ),
                 ),
         )

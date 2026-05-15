@@ -10,6 +10,7 @@ use gpui_component::{
 };
 
 pub mod iface;
+mod list;
 mod menu;
 mod socket;
 pub mod table;

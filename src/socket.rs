@@ -222,7 +222,7 @@ pub fn capture_packet(
                 }
                 id += 1;
             }
-            Err(e) => eprintln!("Receive error: {}", e),
+            Err(e) => continue,
         }
     }
 }

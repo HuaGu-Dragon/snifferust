@@ -1,0 +1,148 @@
+use std::{ops::Range, rc::Rc};
+
+use gpui::{
+    App, AppContext, Context, Div, Entity, FocusHandle, Focusable, InteractiveElement,
+    ParentElement, Pixels, Render, SharedString, Size, Styled, div, px, size,
+};
+use gpui_component::{
+    ActiveTheme, VirtualListScrollHandle, h_flex,
+    scroll::{ScrollableElement, ScrollbarAxis},
+    v_flex, v_virtual_list,
+};
+
+use crate::table::TableView;
+
+pub struct HexViewer {
+    focus_handle: FocusHandle,
+    scroll_handle: VirtualListScrollHandle,
+    parent: Entity<TableView>,
+    columns_count: usize,
+    visible_range: Range<usize>,
+}
+
+const ITEM_SIZE: Size<Pixels> = size(px(30.), px(30.));
+
+impl HexViewer {
+    pub fn new(parent: Entity<TableView>, cx: &mut Context<Self>) -> Self {
+        Self {
+            focus_handle: cx.focus_handle(),
+            scroll_handle: VirtualListScrollHandle::new(),
+            parent,
+            columns_count: 16,
+            visible_range: 0..0,
+        }
+    }
+
+    pub fn view(parent: Entity<TableView>, cx: &mut App) -> Entity<Self> {
+        cx.new(|cx| Self::new(parent, cx))
+    }
+}
+
+impl Focusable for HexViewer {
+    fn focus_handle(&self, _: &gpui::App) -> gpui::FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl Render for HexViewer {
+    fn render(
+        &mut self,
+        _window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) -> impl gpui::prelude::IntoElement {
+        let columns_count = self.columns_count;
+        let parent = self.parent.read(cx);
+        let table = parent.table.read(cx).delegate();
+        let data = if let Some(idx) = parent.selected_row {
+            table.data[idx].raw.clone()
+        } else {
+            vec![]
+        };
+
+        fn render_item(data: u8) -> Div {
+            div()
+                .flex()
+                .h_full()
+                .items_center()
+                .justify_center()
+                .text_sm()
+                .child(format!("{:02x}", data))
+                .w(ITEM_SIZE.width)
+                .h(ITEM_SIZE.height)
+            // .bg(cx.theme().secondary)
+        }
+
+        fn render_ascii(data: u8, cx: &mut Context<HexViewer>) -> Div {
+            div()
+                .flex()
+                .h_full()
+                .items_center()
+                .justify_center()
+                .text_xs()
+                .gap_0()
+                .child(if data.is_ascii_graphic() {
+                    format!("{}", data as char)
+                } else {
+                    ".".to_string()
+                })
+                .text_color(cx.theme().primary)
+        }
+
+        v_flex()
+            .id("list")
+            .relative()
+            .size_full()
+            .child(
+                v_virtual_list(
+                    cx.entity().clone(),
+                    "items",
+                    Rc::new(vec![ITEM_SIZE; data.len()]),
+                    move |story, visible_range, _, cx| {
+                        story.visible_range = visible_range.clone();
+
+                        visible_range
+                            .map(|row| {
+                                h_flex()
+                                    .gap_1()
+                                    .items_center()
+                                    .child(if data.len() <= row * columns_count {
+                                        SharedString::new_static("")
+                                    } else {
+                                        SharedString::new(format!("{:04x}  ", row))
+                                    })
+                                    .child(
+                                        h_flex()
+                                            .children(
+                                                data.get(
+                                                    row * columns_count
+                                                        ..((row + 1) * columns_count)
+                                                            .min(data.len()),
+                                                )
+                                                .unwrap_or_default()
+                                                .iter()
+                                                .map(|d| render_item(*d)),
+                                            )
+                                            .w(ITEM_SIZE.width * 16),
+                                    )
+                                    .children(
+                                        data.get(
+                                            row * columns_count
+                                                ..((row + 1) * columns_count).min(data.len()),
+                                        )
+                                        .unwrap_or_default()
+                                        .iter()
+                                        .map(|d| render_ascii(*d, cx)),
+                                    )
+                            })
+                            .collect()
+                    },
+                )
+                .track_scroll(&self.scroll_handle)
+                .p_4()
+                .border_1()
+                .border_color(cx.theme().border)
+                .gap_1(),
+            )
+            .scrollbar(&self.scroll_handle, ScrollbarAxis::Both)
+    }
+}
