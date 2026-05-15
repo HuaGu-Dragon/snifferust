@@ -43,7 +43,11 @@ impl HexViewer {
                     crate::table::Event::SelectedData(data) => {
                         this.items = Rc::new(data.raw.clone());
                         this.pkg_size = data.length;
-                        this.item_sizes = Rc::new(data.raw.iter().map(|_| ITEM_SIZE).collect());
+                        this.item_sizes = Rc::new(vec![
+                            ITEM_SIZE;
+                            (data.raw.len() + this.columns_count)
+                                / this.columns_count
+                        ]);
                     }
                     crate::table::Event::Cancel => {
                         this.items = Rc::new(Vec::new());
