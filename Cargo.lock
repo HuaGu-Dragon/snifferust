@@ -5580,6 +5580,7 @@ dependencies = [
 name = "snifferust"
 version = "0.1.0"
 dependencies = [
+ "futures",
  "gpui",
  "gpui-component",
  "gpui-component-assets",

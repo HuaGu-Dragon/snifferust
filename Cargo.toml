@@ -10,6 +10,7 @@ gpui-component = { git = "https://github.com/longbridge/gpui-component" }
 gpui-component-assets = { git = "https://github.com/longbridge/gpui-component" }
 if-addrs = "0.15.0"
 socket2 = { version = "0.6.3", features = ["all"] }
+futures = "0.3.32"
 
 [profile.release]
 debug = "limited"

@@ -1,13 +1,13 @@
-use std::net::IpAddr;
-
+use futures::channel::oneshot;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled,
     TextAlign, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    ActiveTheme, IconName, Sizable, Size, StyleSized, StyledExt,
+    ActiveTheme, IconName, Sizable, Size, StyleSized, StyledExt, WindowExt,
     button::Button,
     h_flex,
+    notification::NotificationType,
     select::{SearchableVec, Select, SelectEvent, SelectState},
     table::{Column, DataTable, TableDelegate, TableState},
     v_flex,
@@ -15,18 +15,19 @@ use gpui_component::{
 
 use crate::{
     iface::{Interface, get_ifaces},
-    socket::capture_packet,
+    socket::capture,
 };
 
 #[derive(Clone)]
 pub struct Data {
-    id: usize,
-    time: String,
-    source_ip: String,
-    destination_ip: String,
-    protocol: String,
-    source_port: String,
-    destination_port: String,
+    pub id: usize,
+    pub time: String,
+    pub source_ip: String,
+    pub destination_ip: String,
+    pub protocol: String,
+    pub source_port: String,
+    pub destination_port: String,
+    pub length: usize,
 }
 
 struct Table {
@@ -54,6 +55,7 @@ impl Table {
                     .text_right()
                     .width(300.),
                 Column::new("protocol", "Protocol")
+                    .p_0()
                     .fixed_left()
                     .text_center()
                     .width(300.)
@@ -66,6 +68,10 @@ impl Table {
                     .fixed_left()
                     .text_right()
                     .width(200.),
+                Column::new("length", "Length")
+                    .fixed_left()
+                    .text_right()
+                    .width(100.),
             ],
         }
     }
@@ -123,6 +129,7 @@ impl TableDelegate for Table {
             "protocol" => self.render_value_cell(col, &data.protocol, cx),
             "source_port" => data.source_port.clone().into_any_element(),
             "destination_port" => data.destination_port.clone().into_any_element(),
+            "length" => data.length.to_string().into_any_element(),
             _ => "".to_string().into_any_element(),
         }
     }
@@ -188,7 +195,8 @@ pub struct TableView {
     select: Entity<SelectState<SearchableVec<Interface>>>,
     pub form_popover_open: bool,
     pub is_running: bool,
-    listenning: Option<IpAddr>,
+    listenning: Option<Interface>,
+    cancel: Option<oneshot::Sender<()>>,
 }
 
 impl TableView {
@@ -216,6 +224,7 @@ impl TableView {
                 form_popover_open: false,
                 is_running: false,
                 listenning: None,
+                cancel: None,
             }
         })
     }
@@ -229,23 +238,53 @@ impl TableView {
     ) {
         match event {
             SelectEvent::Confirm(iface) => {
-                self.listenning = iface.as_ref().map(|i| i.addr);
-                if let Some(iface) = iface {
-                    let iface = iface.clone();
-                    std::thread::spawn(move || capture_packet(iface.clone()));
-                }
+                self.listenning = iface.clone();
                 cx.notify();
             }
         }
     }
 
-    fn change_state(&mut self, cx: &mut Context<Self>) {
-        self.is_running = !self.is_running;
+    fn change_state(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.is_running {
+            if let Some(ref iface) = self.listenning {
+                let iface = iface.clone();
+                let (tx, mut rx) = futures::channel::mpsc::unbounded();
+                let (tx_cancel, rx_cancel) = oneshot::channel();
+
+                match capture(
+                    iface,
+                    tx,
+                    self.table.read(cx).delegate().data.len(),
+                    rx_cancel,
+                ) {
+                    Ok(_) => {
+                        self.cancel = Some(tx_cancel);
+                        cx.spawn(async move |this, cx| {
+                            while let Ok(data) = rx.recv().await {
+                                let _ = this.update(cx, |this, cx| {
+                                    this.table.update(cx, |this, cx| {
+                                        this.delegate_mut().data.push(data);
+                                        cx.notify();
+                                    });
+                                });
+                            }
+                        })
+                        .detach();
+                        self.is_running = true;
+                        window.push_notification((NotificationType::Success, "Start capture"), cx)
+                    }
+                    Err(e) => window.push_notification((NotificationType::Error, e), cx),
+                }
+            }
+        } else {
+            self.cancel.take().map(|c| c.send(()));
+            // let handle = self.handle.take().unwrap();
+            self.is_running = false;
+        }
         cx.notify();
     }
 
     fn clear(&mut self, cx: &mut Context<Self>) {
-        self.is_running = false;
         cx.notify();
     }
 }
@@ -277,7 +316,8 @@ impl Render for TableView {
                                     .w(px(320.))
                                     .menu_width(px(400.))
                                     .placeholder("Choose Interface")
-                                    .overflow_x_hidden(),
+                                    .overflow_x_hidden()
+                                    .disabled(self.is_running),
                             )
                             .child(
                                 Button::new("start_btn")
@@ -287,9 +327,9 @@ impl Render for TableView {
                                         IconName::Play
                                     })
                                     .label(if self.is_running { "Stop" } else { "Start" })
-                                    .on_click(
-                                        cx.listener(|this, _ev, _window, cx| this.change_state(cx)),
-                                    ),
+                                    .on_click(cx.listener(|this, _ev, window, cx| {
+                                        this.change_state(window, cx)
+                                    })),
                             ),
                     )
                     .child(
