@@ -1,7 +1,7 @@
 use futures::channel::oneshot;
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled,
-    TextAlign, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, Render, SharedString,
+    Styled, TextAlign, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     ActiveTheme, IconName, Sizable, Size, StyleSized, StyledExt, WindowExt,
@@ -337,6 +337,23 @@ impl Render for TableView {
         _window: &mut gpui::Window,
         cx: &mut gpui::Context<Self>,
     ) -> impl gpui::IntoElement {
+        let table = self.table.read(cx).delegate();
+        let data = if let Some(index) = self.selected_row {
+            &table.data[index]
+        } else {
+            &Data {
+                id: 0,
+                time: String::new(),
+                source_ip: String::new(),
+                destination_ip: String::new(),
+                protocol: String::new(),
+                source_port: String::new(),
+                destination_port: String::new(),
+                length: 0,
+                raw: Vec::new(),
+            }
+        };
+
         div().size_full().child(
             v_resizable("vertical-layout")
                 .child(
@@ -401,7 +418,47 @@ impl Render for TableView {
                 .child(
                     resizable_panel().size_range(px(100.)..px(400.)).child(
                         h_resizable("h_resizable")
-                            .child(div().child("Information:").into_any_element())
+                            .child(
+                                v_flex()
+                                    .p_4()
+                                    .gap_4()
+                                    .when(self.selected_row.is_none(), |d| d.invisible())
+                                    .child("Information:")
+                                    .child(SharedString::new(format!("Package #{}", data.id)))
+                                    .child(
+                                        v_flex()
+                                            .child("====== Network Layer ======")
+                                            .child(SharedString::new(format!(
+                                                "Source IP: {}",
+                                                data.source_ip
+                                            )))
+                                            .child(SharedString::new(format!(
+                                                "Destination IP: {}",
+                                                data.destination_ip
+                                            )))
+                                            .child(SharedString::new(format!(
+                                                "Protocol: {}",
+                                                data.protocol
+                                            )))
+                                            .child(SharedString::new(format!(
+                                                "Length: {}",
+                                                data.length
+                                            ))),
+                                    )
+                                    .child(
+                                        v_flex()
+                                            .child("====== Transport Layer ======")
+                                            .child(SharedString::new(format!(
+                                                "Source port: {}",
+                                                data.source_port
+                                            )))
+                                            .child(SharedString::new(format!(
+                                                "Destination port: {}",
+                                                data.destination_port
+                                            ))),
+                                    )
+                                    .into_any_element(),
+                            )
                             .child(self.hex_viewer.clone().into_any_element()),
                     ),
                 ),

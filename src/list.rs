@@ -84,12 +84,13 @@ impl Render for HexViewer {
                 .items_center()
                 .justify_center()
                 .text_xs()
-                .gap_0()
                 .child(if data.is_ascii_graphic() {
                     format!("{}", data as char)
                 } else {
                     ".".to_string()
                 })
+                .w(px(5.))
+                .h(px(5.))
                 .text_color(cx.theme().primary)
         }
 
