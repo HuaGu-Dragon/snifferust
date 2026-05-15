@@ -29,6 +29,7 @@ pub struct Data {
     pub source_port: String,
     pub destination_port: String,
     pub length: usize,
+    pub raw: Vec<u8>,
 }
 
 struct Table {

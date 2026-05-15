@@ -1,6 +1,6 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::thread::JoinHandle;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use futures::channel::mpsc::UnboundedSender;
 use futures::channel::oneshot;
@@ -79,6 +79,10 @@ fn create_socket(iface: Interface) -> Result<Socket, &'static str> {
         }
     }
 
+    socket
+        .set_read_timeout(Some(Duration::from_millis(100)))
+        .map_err(|_| "Failed to set read timeout")?;
+
     Ok(socket)
 }
 
@@ -98,10 +102,16 @@ pub fn capture_packet(
 
         match socket.recv(&mut buf) {
             Ok(len) => {
+                if len == 0 {
+                    break;
+                }
+
                 let bytes = unsafe { std::slice::from_raw_parts(buf.as_ptr() as *const u8, len) };
                 if bytes.len() < 20 {
                     continue;
                 }
+
+                let raw_data = bytes.to_vec();
 
                 let version = bytes[0] >> 4;
 
@@ -150,38 +160,44 @@ pub fn capture_packet(
                 let mut src_port = "-".to_string();
                 let mut dst_port = "-".to_string();
 
-                if protocol == 6 {
-                    proto_name = "TCP".to_string();
-                    if bytes.len() >= transport_offset + 4 {
-                        src_port = u16::from_be_bytes([
-                            bytes[transport_offset],
-                            bytes[transport_offset + 1],
-                        ])
-                        .to_string();
-                        dst_port = u16::from_be_bytes([
-                            bytes[transport_offset + 2],
-                            bytes[transport_offset + 3],
-                        ])
-                        .to_string();
+                match protocol {
+                    1 => {
+                        proto_name = "ICMP".to_string();
                     }
-                } else if protocol == 17 {
-                    proto_name = "UDP".to_string();
-                    if bytes.len() >= transport_offset + 4 {
-                        src_port = u16::from_be_bytes([
-                            bytes[transport_offset],
-                            bytes[transport_offset + 1],
-                        ])
-                        .to_string();
-                        dst_port = u16::from_be_bytes([
-                            bytes[transport_offset + 2],
-                            bytes[transport_offset + 3],
-                        ])
-                        .to_string();
+                    6 => {
+                        proto_name = "TCP".to_string();
+                        if bytes.len() >= transport_offset + 4 {
+                            src_port = u16::from_be_bytes([
+                                bytes[transport_offset],
+                                bytes[transport_offset + 1],
+                            ])
+                            .to_string();
+                            dst_port = u16::from_be_bytes([
+                                bytes[transport_offset + 2],
+                                bytes[transport_offset + 3],
+                            ])
+                            .to_string();
+                        }
                     }
-                } else if protocol == 1 {
-                    proto_name = "ICMP".to_string();
-                } else if protocol == 58 {
-                    proto_name = "icmpv6".to_string();
+                    17 => {
+                        proto_name = "UDP".to_string();
+                        if bytes.len() >= transport_offset + 4 {
+                            src_port = u16::from_be_bytes([
+                                bytes[transport_offset],
+                                bytes[transport_offset + 1],
+                            ])
+                            .to_string();
+                            dst_port = u16::from_be_bytes([
+                                bytes[transport_offset + 2],
+                                bytes[transport_offset + 3],
+                            ])
+                            .to_string();
+                        }
+                    }
+                    58 => {
+                        proto_name = "icmpv6".to_string();
+                    }
+                    _ => {}
                 }
 
                 let time = match SystemTime::now().duration_since(UNIX_EPOCH) {
@@ -198,6 +214,7 @@ pub fn capture_packet(
                     source_port: src_port,
                     destination_port: dst_port,
                     length: total_length,
+                    raw: raw_data,
                 };
 
                 if sender.unbounded_send(data).is_err() {
