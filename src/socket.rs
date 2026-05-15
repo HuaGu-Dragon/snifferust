@@ -45,7 +45,7 @@ pub fn capture(
 fn create_socket(iface: Interface) -> Result<Socket, &'static str> {
     let domain = match iface.addr {
         IpAddr::V4(_) => Domain::IPV4,
-        IpAddr::V6(_) => Domain::IPV6,
+        IpAddr::V6(_) => return Err("Not support IPv6 yet"),
     };
     let socket = Socket::new(domain, Type::RAW, Some(Protocol::from(0)))
         .map_err(|_| "Failed to create socket, ")?;
@@ -88,8 +88,8 @@ pub fn capture_packet(
     sender: futures::channel::mpsc::UnboundedSender<Data>,
     mut cancel: oneshot::Receiver<()>,
 ) {
+    let mut buf = [std::mem::MaybeUninit::uninit(); 65535];
     loop {
-        let mut buf = [std::mem::MaybeUninit::uninit(); 65535];
         if let Ok(res) = cancel.try_recv()
             && res.is_some()
         {
@@ -105,11 +105,11 @@ pub fn capture_packet(
 
                 let version = bytes[0] >> 4;
 
-                let mut src_ip_str = String::new();
-                let mut dst_ip_str = String::new();
-                let mut protocol = 0;
-                let mut total_length = 0;
-                let mut transport_offset = 0;
+                let src_ip_str;
+                let dst_ip_str;
+                let protocol;
+                let total_length;
+                let transport_offset;
 
                 if version == 4 {
                     let ihl = (bytes[0] & 0x0F) as usize;
