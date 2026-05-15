@@ -147,8 +147,8 @@ pub fn capture_packet(
                 }
 
                 let mut proto_name = format!("IP({})", protocol);
-                let mut src_port = "".to_string();
-                let mut dst_port = "".to_string();
+                let mut src_port = "-".to_string();
+                let mut dst_port = "-".to_string();
 
                 if protocol == 6 {
                     proto_name = "TCP".to_string();

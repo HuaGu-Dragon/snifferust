@@ -48,7 +48,7 @@ impl Render for Example {
             .child(
                 div()
                     .id("window-body")
-                    .p_10()
+                    .p_0()
                     .size_full()
                     .items_center()
                     .justify_center()

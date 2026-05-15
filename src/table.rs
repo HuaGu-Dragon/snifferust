@@ -8,6 +8,7 @@ use gpui_component::{
     button::Button,
     h_flex,
     notification::NotificationType,
+    resizable::{h_resizable, resizable_panel, v_resizable},
     select::{SearchableVec, Select, SelectEvent, SelectState},
     table::{Column, DataTable, TableDelegate, TableState},
     v_flex,
@@ -203,11 +204,12 @@ pub struct TableView {
     pub is_running: bool,
     listenning: Option<Interface>,
     cancel: Option<oneshot::Sender<()>>,
+    selected_row: Option<usize>,
 }
 
 impl TableView {
     pub fn new(window: &mut Window, cx: &mut App) -> Entity<Self> {
-        let table = cx.new(|cx| TableState::new(Table::new(), window, cx));
+        let table = cx.new(|cx| TableState::new(Table::new(), window, cx).row_selectable(true));
         let ifaces = get_ifaces();
 
         let iface_select = cx.new(|cx| {
@@ -224,6 +226,23 @@ impl TableView {
             cx.subscribe_in(&iface_select, window, Self::on_select)
                 .detach();
 
+            cx.subscribe_in(
+                &table,
+                window,
+                |this, _table, event, _window, cx| match event {
+                    gpui_component::table::TableEvent::SelectRow(idx) => {
+                        this.selected_row = Some(*idx);
+                        cx.notify();
+                    }
+                    gpui_component::table::TableEvent::ClearSelection => {
+                        this.selected_row = None;
+                        cx.notify();
+                    }
+                    _ => {}
+                },
+            )
+            .detach();
+
             Self {
                 table,
                 select: iface_select,
@@ -231,6 +250,7 @@ impl TableView {
                 is_running: false,
                 listenning: None,
                 cancel: None,
+                selected_row: None,
             }
         })
     }
@@ -304,55 +324,74 @@ impl Render for TableView {
         _window: &mut gpui::Window,
         cx: &mut gpui::Context<Self>,
     ) -> impl gpui::IntoElement {
-        v_flex()
-            .size_full()
-            .p_6()
-            .text_lg()
-            .gap_6()
-            .child(
-                h_flex()
-                    .overflow_x_hidden()
-                    .gap_4()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        h_flex()
-                            .gap_6()
-                            .child("Network Interface: ")
-                            .child(
-                                Select::new(&self.select)
-                                    .icon(IconName::Search)
-                                    .w(px(320.))
-                                    .menu_width(px(400.))
-                                    .placeholder("Choose Interface")
-                                    .overflow_x_hidden()
-                                    .disabled(self.is_running),
-                            )
-                            .child(
-                                Button::new("start_btn")
-                                    .icon(if self.is_running {
-                                        IconName::Pause
-                                    } else {
-                                        IconName::Play
-                                    })
-                                    .label(if self.is_running { "Stop" } else { "Start" })
-                                    .on_click(cx.listener(|this, _ev, window, cx| {
-                                        this.change_state(window, cx)
-                                    })),
-                            ),
-                    )
-                    .child(
-                        Button::new("clear_btn")
-                            .icon(IconName::Undo)
-                            .label("Clear")
-                            .on_click(cx.listener(|this, _ev, _window, cx| this.clear(cx))),
+        div().size_full().child(
+            v_resizable("vertical-layout")
+                .child(
+                    v_flex()
+                        .size_full()
+                        .p_6()
+                        .text_lg()
+                        .gap_6()
+                        .child(
+                            h_flex()
+                                .overflow_x_hidden()
+                                .gap_4()
+                                .items_center()
+                                .justify_between()
+                                .child(
+                                    h_flex()
+                                        .gap_6()
+                                        .child("Network Interface: ")
+                                        .child(
+                                            Select::new(&self.select)
+                                                .icon(IconName::Search)
+                                                .w(px(320.))
+                                                .menu_width(px(400.))
+                                                .placeholder("Choose Interface")
+                                                .overflow_x_hidden()
+                                                .disabled(self.is_running),
+                                        )
+                                        .child(
+                                            Button::new("start_btn")
+                                                .icon(if self.is_running {
+                                                    IconName::Pause
+                                                } else {
+                                                    IconName::Play
+                                                })
+                                                .label(if self.is_running {
+                                                    "Stop"
+                                                } else {
+                                                    "Start"
+                                                })
+                                                .on_click(cx.listener(|this, _ev, window, cx| {
+                                                    this.change_state(window, cx)
+                                                })),
+                                        ),
+                                )
+                                .child(
+                                    Button::new("clear_btn")
+                                        .icon(IconName::Undo)
+                                        .label("Clear")
+                                        .on_click(
+                                            cx.listener(|this, _ev, _window, cx| this.clear(cx)),
+                                        ),
+                                ),
+                        )
+                        .child(
+                            DataTable::new(&self.table)
+                                .stripe(true)
+                                .scrollbar_visible(true, true)
+                                .with_size(Size::Large),
+                        )
+                        .into_any_element(),
+                )
+                .child(
+                    resizable_panel().size_range(px(100.)..px(400.)).child(
+                        h_resizable("h_resizable")
+                            .child(div().child("Information:").into_any_element())
+                            .child(div().into_any_element()),
                     ),
-            )
-            .child(
-                DataTable::new(&self.table)
-                    .stripe(true)
-                    .scrollbar_visible(true, true)
-                    .with_size(Size::Large),
-            )
+                ),
+        )
     }
 }
