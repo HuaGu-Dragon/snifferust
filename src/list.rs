@@ -1,4 +1,4 @@
-use std::{ops::Range, rc::Rc};
+use std::rc::Rc;
 
 use gpui::{
     App, AppContext, Context, Div, Entity, FocusHandle, Focusable, InteractiveElement,
@@ -15,26 +15,46 @@ use crate::table::TableView;
 pub struct HexViewer {
     focus_handle: FocusHandle,
     scroll_handle: VirtualListScrollHandle,
-    parent: Entity<TableView>,
     columns_count: usize,
-    visible_range: Range<usize>,
+    items: Rc<Vec<u8>>,
+    item_sizes: Rc<Vec<Size<Pixels>>>,
+    pkg_size: usize,
 }
 
 const ITEM_SIZE: Size<Pixels> = size(px(30.), px(30.));
 
 impl HexViewer {
-    pub fn new(parent: Entity<TableView>, cx: &mut Context<Self>) -> Self {
+    pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
             focus_handle: cx.focus_handle(),
             scroll_handle: VirtualListScrollHandle::new(),
-            parent,
             columns_count: 16,
-            visible_range: 0..0,
+            items: Rc::new(Vec::new()),
+            item_sizes: Rc::new(Vec::new()),
+            pkg_size: 0,
         }
     }
 
     pub fn view(parent: Entity<TableView>, cx: &mut App) -> Entity<Self> {
-        cx.new(|cx| Self::new(parent, cx))
+        cx.new(|cx| {
+            cx.subscribe(
+                &parent,
+                |this: &mut HexViewer, _table, event, _cx| match event {
+                    crate::table::Event::SelectedData(data) => {
+                        this.items = Rc::new(data.raw.clone());
+                        this.pkg_size = data.length;
+                        this.item_sizes = Rc::new(data.raw.iter().map(|_| ITEM_SIZE).collect());
+                    }
+                    crate::table::Event::Cancel => {
+                        this.items = Rc::new(Vec::new());
+                        this.item_sizes = Rc::new(Vec::new());
+                        this.pkg_size = 0;
+                    }
+                },
+            )
+            .detach();
+            Self::new(cx)
+        })
     }
 }
 
@@ -51,13 +71,8 @@ impl Render for HexViewer {
         cx: &mut Context<Self>,
     ) -> impl gpui::prelude::IntoElement {
         let columns_count = self.columns_count;
-        let parent = self.parent.read(cx);
-        let table = parent.table.read(cx).delegate();
-        let (data, pkg_size) = if let Some(idx) = parent.selected_row {
-            (table.data[idx].raw.clone(), table.data[idx].length)
-        } else {
-            (vec![], 0)
-        };
+        let data = self.items.clone();
+        let pkg_size = self.pkg_size;
 
         fn render_item(id: usize, pkg_size: usize, data: u8, cx: &mut Context<HexViewer>) -> Div {
             div()
@@ -102,10 +117,8 @@ impl Render for HexViewer {
                 v_virtual_list(
                     cx.entity().clone(),
                     "items",
-                    Rc::new(vec![ITEM_SIZE; data.len()]),
-                    move |story, visible_range, _, cx| {
-                        story.visible_range = visible_range.clone();
-
+                    self.item_sizes.clone(),
+                    move |_, visible_range, _, cx| {
                         visible_range
                             .map(|row| {
                                 h_flex()

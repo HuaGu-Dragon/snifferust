@@ -1,7 +1,7 @@
 use futures::channel::oneshot;
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, Render, SharedString,
-    Styled, TextAlign, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement, Render,
+    SharedString, Styled, TextAlign, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     ActiveTheme, IconName, Sizable, Size, StyleSized, StyledExt, WindowExt,
@@ -241,10 +241,14 @@ impl TableView {
                 |this, _table, event, _window, cx| match event {
                     gpui_component::table::TableEvent::SelectRow(idx) => {
                         this.selected_row = Some(*idx);
+                        cx.emit(Event::SelectedData(
+                            this.table.read(cx).delegate().data[*idx].clone(),
+                        ));
                         cx.notify();
                     }
                     gpui_component::table::TableEvent::ClearSelection => {
                         this.selected_row = None;
+                        cx.emit(Event::Cancel);
                         cx.notify();
                     }
                     _ => {}
@@ -330,6 +334,13 @@ impl TableView {
         cx.notify();
     }
 }
+
+pub enum Event {
+    SelectedData(Data),
+    Cancel,
+}
+
+impl EventEmitter<Event> for TableView {}
 
 impl Render for TableView {
     fn render(
