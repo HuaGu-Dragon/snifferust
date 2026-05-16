@@ -85,7 +85,7 @@ impl Render for HexViewer {
                 .items_center()
                 .justify_center()
                 .text_sm()
-                .child(format!("{:02x}", data))
+                .child(format!("{:02X}", data))
                 .w(ITEM_SIZE.width)
                 .h(ITEM_SIZE.height)
                 .text_color(if id < pkg_size {
@@ -93,7 +93,6 @@ impl Render for HexViewer {
                 } else {
                     cx.theme().muted_foreground
                 })
-            // .bg(cx.theme().secondary)
         }
 
         fn render_ascii(data: u8, cx: &mut Context<HexViewer>) -> Div {
@@ -129,9 +128,14 @@ impl Render for HexViewer {
                                     .gap_1()
                                     .items_center()
                                     .child(if data.len() <= row * columns_count {
-                                        SharedString::new_static("")
+                                        div()
                                     } else {
-                                        SharedString::new(format!("{:04x}  ", row * columns_count))
+                                        div().text_color(cx.theme().muted_foreground).child(
+                                            SharedString::new(format!(
+                                                "{:04X}  ",
+                                                row * columns_count
+                                            )),
+                                        )
                                     })
                                     .child(
                                         h_flex()

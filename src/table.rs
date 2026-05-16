@@ -458,6 +458,11 @@ impl Render for TableView {
                                     )
                                     .child(
                                         v_flex()
+                                            .when(
+                                                !data.protocol.eq("TCP")
+                                                    && !data.protocol.eq("UDP"),
+                                                |d| d.invisible(),
+                                            )
                                             .child("====== Transport Layer ======")
                                             .child(SharedString::new(format!(
                                                 "Source port: {}",
