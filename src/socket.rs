@@ -1,4 +1,4 @@
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -134,24 +134,6 @@ pub fn capture_packet(
                     src_ip_str = src_ip.to_string();
                     dst_ip_str = dst_ip.to_string();
                     transport_offset = ip_header_len;
-                } else if version == 6 {
-                    if bytes.len() < 40 {
-                        continue;
-                    }
-                    let payload_len = u16::from_be_bytes([bytes[4], bytes[5]]) as usize;
-                    total_length = 40 + payload_len;
-                    protocol = bytes[6];
-
-                    let mut src_bytes = [0u8; 16];
-                    src_bytes.copy_from_slice(&bytes[8..24]);
-                    let mut dst_bytes = [0u8; 16];
-                    dst_bytes.copy_from_slice(&bytes[24..40]);
-
-                    let src_ip = Ipv6Addr::from(src_bytes);
-                    let dst_ip = Ipv6Addr::from(dst_bytes);
-                    src_ip_str = src_ip.to_string();
-                    dst_ip_str = dst_ip.to_string();
-                    transport_offset = 40;
                 } else {
                     continue;
                 }
