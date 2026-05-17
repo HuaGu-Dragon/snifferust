@@ -2,6 +2,10 @@
 
 Snifferust is a graphical visualization and packet capture tool that uses raw sockets to capture and display network packets with high performance virtualization hexadecimal display.
 
+## Notes
+
+***We only support Windows at the moment.***
+
 ## Features
 
 - **Interactive UI**: A clean, table-based interface to view and analyze network packets.

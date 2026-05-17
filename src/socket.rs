@@ -1,3 +1,4 @@
+use std::io::ErrorKind;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -11,6 +12,7 @@ use crate::table::Data;
 
 #[cfg(target_os = "windows")]
 mod win {
+    // Windows-specific control code that enables receive-all mode on a raw IPv4 socket.
     pub const SIO_RCVALL: u32 = 0x98000001;
 
     #[link(name = "ws2_32")]
@@ -47,9 +49,12 @@ fn create_socket(iface: Interface) -> Result<Socket, &'static str> {
         IpAddr::V4(_) => Domain::IPV4,
         IpAddr::V6(_) => return Err("Not support IPv6 yet"),
     };
-    let socket = Socket::new(domain, Type::RAW, Some(Protocol::from(0)))
-        .map_err(|_| "Failed to create socket, ")?;
 
+    // Protocol 0 maps to IPPROTO_IP on Windows and is required for SIO_RCVALL.
+    let socket = Socket::new(domain, Type::RAW, Some(Protocol::from(0)))
+        .map_err(|_| "Failed to create socket, try running as administrator")?;
+
+    // Bind to the selected interface address so the socket captures that adapter's traffic.
     let addr = SocketAddr::new(iface.addr, 0);
     socket
         .bind(&addr.into())
@@ -62,6 +67,7 @@ fn create_socket(iface: Interface) -> Result<Socket, &'static str> {
         let optval: u32 = 1; // RCVALL_ON
         let mut bytes_returned = 0;
         unsafe {
+            // Put the raw socket into receive-all mode. Administrator privileges are required.
             let res = win::WSAIoctl(
                 raw_sock,
                 win::SIO_RCVALL,
@@ -80,6 +86,7 @@ fn create_socket(iface: Interface) -> Result<Socket, &'static str> {
     }
 
     socket
+        // The timeout lets the loop periodically observe the cancellation channel.
         .set_read_timeout(Some(Duration::from_millis(100)))
         .map_err(|_| "Failed to set read timeout")?;
 
@@ -94,6 +101,7 @@ pub fn capture_packet(
 ) {
     let mut buf = [std::mem::MaybeUninit::uninit(); 65535];
     loop {
+        // Stop quickly when the UI asks the capture thread to terminate.
         if let Ok(res) = cancel.try_recv()
             && res.is_some()
         {
@@ -106,6 +114,7 @@ pub fn capture_packet(
                     break;
                 }
 
+                // recv initializes exactly len bytes in the MaybeUninit buffer.
                 let bytes = unsafe { std::slice::from_raw_parts(buf.as_ptr() as *const u8, len) };
                 if bytes.len() < 20 {
                     continue;
@@ -122,12 +131,19 @@ pub fn capture_packet(
                 let transport_offset;
 
                 if version == 4 {
+                    // IHL is measured in 32-bit words. IPv4 requires at least 5 words.
                     let ihl = (bytes[0] & 0x0F) as usize;
+                    if ihl < 5 {
+                        continue;
+                    }
                     let ip_header_len = ihl * 4;
                     if bytes.len() < ip_header_len {
                         continue;
                     }
                     total_length = u16::from_be_bytes([bytes[2], bytes[3]]) as usize;
+                    if total_length < ip_header_len || bytes.len() < total_length {
+                        continue;
+                    }
                     protocol = bytes[9];
                     let src_ip = Ipv4Addr::new(bytes[12], bytes[13], bytes[14], bytes[15]);
                     let dst_ip = Ipv4Addr::new(bytes[16], bytes[17], bytes[18], bytes[19]);
@@ -176,9 +192,6 @@ pub fn capture_packet(
                             .to_string();
                         }
                     }
-                    58 => {
-                        proto_name = "icmpv6".to_string();
-                    }
                     _ => {}
                 }
 
@@ -204,7 +217,10 @@ pub fn capture_packet(
                 }
                 id += 1;
             }
-            Err(_) => continue,
+            Err(err) if matches!(err.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                continue;
+            }
+            Err(_) => break,
         }
     }
 }
