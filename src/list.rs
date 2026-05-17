@@ -10,18 +10,16 @@ use gpui_component::{
     v_flex, v_virtual_list,
 };
 
-use crate::table::TableView;
-
 pub struct HexViewer {
     focus_handle: FocusHandle,
     scroll_handle: VirtualListScrollHandle,
-    columns_count: usize,
-    items: Rc<Vec<u8>>,
-    item_sizes: Rc<Vec<Size<Pixels>>>,
+    pub columns_count: usize,
+    pub items: Rc<Vec<u8>>,
+    pub item_sizes: Rc<Vec<Size<Pixels>>>,
     pkg_size: usize,
 }
 
-const ITEM_SIZE: Size<Pixels> = size(px(30.), px(30.));
+pub const ITEM_SIZE: Size<Pixels> = size(px(30.), px(30.));
 
 impl HexViewer {
     pub fn new(cx: &mut Context<Self>) -> Self {
@@ -35,30 +33,8 @@ impl HexViewer {
         }
     }
 
-    pub fn view(parent: Entity<TableView>, cx: &mut App) -> Entity<Self> {
-        cx.new(|cx| {
-            cx.subscribe(
-                &parent,
-                |this: &mut HexViewer, _table, event, _cx| match event {
-                    crate::table::Event::SelectedData(data) => {
-                        this.items = Rc::new(data.raw.clone());
-                        this.pkg_size = data.length;
-                        this.item_sizes = Rc::new(vec![
-                            ITEM_SIZE;
-                            (data.raw.len() + this.columns_count)
-                                / this.columns_count
-                        ]);
-                    }
-                    crate::table::Event::Cancel => {
-                        this.items = Rc::new(Vec::new());
-                        this.item_sizes = Rc::new(Vec::new());
-                        this.pkg_size = 0;
-                    }
-                },
-            )
-            .detach();
-            Self::new(cx)
-        })
+    pub fn view(cx: &mut App) -> Entity<Self> {
+        cx.new(Self::new)
     }
 }
 

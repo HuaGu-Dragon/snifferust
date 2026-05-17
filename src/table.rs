@@ -1,7 +1,9 @@
+use std::rc::Rc;
+
 use futures::channel::oneshot;
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement, Render,
-    SharedString, Styled, TextAlign, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, Render, SharedString,
+    Styled, TextAlign, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     ActiveTheme, IconName, Sizable, Size, StyleSized, StyledExt, WindowExt,
@@ -16,7 +18,7 @@ use gpui_component::{
 
 use crate::{
     iface::{Interface, get_ifaces},
-    list::HexViewer,
+    list::{HexViewer, ITEM_SIZE},
     socket::capture,
 };
 
@@ -241,14 +243,26 @@ impl TableView {
                 |this, _table, event, _window, cx| match event {
                     gpui_component::table::TableEvent::SelectRow(idx) => {
                         this.selected_row = Some(*idx);
-                        cx.emit(Event::SelectedData(
-                            this.table.read(cx).delegate().data[*idx].clone(),
-                        ));
+                        let items = this.table.read(cx).delegate().data[*idx].raw.clone();
+                        this.hex_viewer.update(cx, |this, cx| {
+                            this.item_sizes = Rc::new(vec![
+                                ITEM_SIZE;
+                                (items.len() + this.columns_count)
+                                    / this.columns_count
+                            ]);
+
+                            this.items = Rc::new(items);
+                            cx.notify();
+                        });
                         cx.notify();
                     }
                     gpui_component::table::TableEvent::ClearSelection => {
                         this.selected_row = None;
-                        cx.emit(Event::Cancel);
+                        this.hex_viewer.update(cx, |this, cx| {
+                            this.items = Rc::new(Vec::new());
+                            this.item_sizes = Rc::new(Vec::new());
+                            cx.notify();
+                        });
                         cx.notify();
                     }
                     _ => {}
@@ -256,7 +270,7 @@ impl TableView {
             )
             .detach();
 
-            let hex_viewer = HexViewer::view(cx.entity(), cx);
+            let hex_viewer = HexViewer::view(cx);
 
             Self {
                 table,
@@ -334,13 +348,6 @@ impl TableView {
         cx.notify();
     }
 }
-
-pub enum Event {
-    SelectedData(Data),
-    Cancel,
-}
-
-impl EventEmitter<Event> for TableView {}
 
 impl Render for TableView {
     fn render(
