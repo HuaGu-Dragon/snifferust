@@ -16,7 +16,7 @@ pub struct HexViewer {
     pub columns_count: usize,
     pub items: Rc<Vec<u8>>,
     pub item_sizes: Rc<Vec<Size<Pixels>>>,
-    pkg_size: usize,
+    pub pkg_size: usize,
 }
 
 pub const ITEM_SIZE: Size<Pixels> = size(px(30.), px(30.));

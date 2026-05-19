@@ -244,6 +244,7 @@ impl TableView {
                     gpui_component::table::TableEvent::SelectRow(idx) => {
                         this.selected_row = Some(*idx);
                         let items = this.table.read(cx).delegate().data[*idx].raw.clone();
+                        let pkg_size = this.table.read(cx).delegate().data[*idx].length;
                         this.hex_viewer.update(cx, |this, cx| {
                             this.item_sizes = Rc::new(vec![
                                 ITEM_SIZE;
@@ -252,6 +253,7 @@ impl TableView {
                             ]);
 
                             this.items = Rc::new(items);
+                            this.pkg_size = pkg_size;
                             cx.notify();
                         });
                         cx.notify();
@@ -261,6 +263,7 @@ impl TableView {
                         this.hex_viewer.update(cx, |this, cx| {
                             this.items = Rc::new(Vec::new());
                             this.item_sizes = Rc::new(Vec::new());
+                            this.pkg_size = 0;
                             cx.notify();
                         });
                         cx.notify();
